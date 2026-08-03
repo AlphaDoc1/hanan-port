@@ -6,11 +6,12 @@ import { Link } from 'react-router-dom'
 import ClientsMarquee from '@/components/ClientsMarquee'
 import StatsBar from '@/components/StatsBar'
 import { useProjects } from '@/hooks/useProjects'
-import { aboutBio, brandNames, profile, siteAssets } from '@/lib/siteContent'
+import { useSiteSettings } from '@/hooks/useSiteSettings'
+import { aboutBio, brandNames } from '@/lib/siteContent'
 import { isCoarsePointer } from '@/lib/utils'
 
 // FIX 3 — Headshot with error fallback
-function HeadshotImage({ alt, className }: { alt: string; className?: string }) {
+function HeadshotImage({ src, alt, className }: { src: string; alt: string; className?: string }) {
   const [errored, setErrored] = useState(false)
 
   if (errored) {
@@ -24,7 +25,7 @@ function HeadshotImage({ alt, className }: { alt: string; className?: string }) 
 
   return (
     <img
-      src={siteAssets.headshot}
+      src={src}
       alt={alt}
       loading="lazy"
       className={className}
@@ -35,6 +36,7 @@ function HeadshotImage({ alt, className }: { alt: string; className?: string }) 
 
 export default function Home() {
   const { projects, loading } = useProjects({ featuredOnly: true, limit: 4 })
+  const { assets, profile } = useSiteSettings()
   const { scrollY } = useScroll()
   const backgroundY = useTransform(scrollY, [0, 600], [0, isCoarsePointer() ? 0 : 180])
 
@@ -56,7 +58,7 @@ export default function Home() {
           <div
             className="absolute inset-0 bg-cover bg-center"
             style={{
-              backgroundImage: `url(${siteAssets.hero})`,
+              backgroundImage: `url(${assets.hero})`,
               backgroundColor: 'var(--surface)',
             }}
           />
@@ -147,7 +149,7 @@ export default function Home() {
               >
                 <div className="relative min-h-[280px]">
                   <img
-                    src={project.cover_image_url ?? siteAssets.caseStudyFallback}
+                    src={project.cover_image_url ?? assets.caseStudyFallback}
                     alt={project.title}
                     loading="lazy"
                     className="h-full w-full object-cover"
@@ -192,7 +194,7 @@ export default function Home() {
       >
         {/* FIX 3 — headshot container with fallback */}
         <div className="overflow-hidden rounded-[2rem] border border-[color:var(--border)] bg-[color:var(--card)]">
-          <HeadshotImage alt="Peerzada Abdul Hanan portrait" className="h-full w-full object-cover" />
+          <HeadshotImage src={assets.headshot} alt="Peerzada Abdul Hanan portrait" className="h-full w-full object-cover" />
         </div>
         <div className="self-center">
           <p className="text-xs uppercase tracking-[0.4em] text-[color:var(--accent)]">About</p>

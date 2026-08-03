@@ -1,9 +1,18 @@
 import { createClient } from '@supabase/supabase-js'
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
+const rawUrl = import.meta.env.VITE_SUPABASE_URL ?? ''
+const rawKey = import.meta.env.VITE_SUPABASE_ANON_KEY ?? ''
 
-export const supabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey)
+// Sanitize URL if user pasted the rest endpoint with /rest/v1/
+const supabaseUrl = rawUrl.replace(/\/rest\/v1\/?$/, '').replace(/\/$/, '')
+const supabaseAnonKey = rawKey.trim()
+
+export const supabaseConfigured = Boolean(
+  supabaseUrl &&
+    supabaseAnonKey &&
+    !supabaseUrl.includes('placeholder') &&
+    !supabaseAnonKey.includes('placeholder'),
+)
 
 export const supabase = supabaseConfigured
   ? createClient(supabaseUrl, supabaseAnonKey, {
@@ -13,3 +22,4 @@ export const supabase = supabaseConfigured
       },
     })
   : null
+

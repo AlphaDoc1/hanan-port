@@ -84,38 +84,26 @@ to anon, authenticated
 with check (char_length(trim(name)) > 0 and char_length(trim(email)) > 0 and char_length(trim(message)) > 0);
 
 drop policy if exists "Admin manage clients" on public.clients;
-drop policy if exists "Admin all clients" on public.clients;
 create policy "Admin all clients"
-on public.clients
-for all
-to authenticated
+on public.clients for all to authenticated
 using (auth.uid() is not null)
 with check (auth.uid() is not null);
 
 drop policy if exists "Admin manage projects" on public.projects;
-drop policy if exists "Admin all projects" on public.projects;
 create policy "Admin all projects"
-on public.projects
-for all
-to authenticated
+on public.projects for all to authenticated
 using (auth.uid() is not null)
 with check (auth.uid() is not null);
 
 drop policy if exists "Admin manage media" on public.project_media;
-drop policy if exists "Admin all media" on public.project_media;
 create policy "Admin all media"
-on public.project_media
-for all
-to authenticated
+on public.project_media for all to authenticated
 using (auth.uid() is not null)
 with check (auth.uid() is not null);
 
 drop policy if exists "Admin manage messages" on public.messages;
-drop policy if exists "Admin messages" on public.messages;
 create policy "Admin messages"
-on public.messages
-for all
-to authenticated
+on public.messages for all to authenticated
 using (auth.uid() is not null)
 with check (auth.uid() is not null);
 
@@ -313,3 +301,45 @@ values
     1
   )
 on conflict (id) do nothing;
+
+-- ──────────────────────────────────────────────────────────
+-- SITE SETTINGS TABLE (Full CRUD for Site Assets & Profile)
+-- ──────────────────────────────────────────────────────────
+create table if not exists public.site_settings (
+  key text primary key,
+  value jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.site_settings enable row level security;
+
+grant select on public.site_settings to anon, authenticated;
+grant all privileges on public.site_settings to authenticated;
+
+drop policy if exists "Public read site_settings" on public.site_settings;
+create policy "Public read site_settings"
+on public.site_settings
+for select
+to anon, authenticated
+using (true);
+
+drop policy if exists "Admin all site_settings" on public.site_settings;
+create policy "Admin all site_settings"
+on public.site_settings
+for all
+to authenticated
+using (auth.uid() is not null)
+with check (auth.uid() is not null);
+
+insert into public.site_settings (key, value)
+values
+  (
+    'site_assets',
+    '{"hero": "https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20dark%20editorial%20photography%20of%20a%20creative%20marketing%20studio%20desk%20with%20camera%20gear%20laptop%20moody%20amber%20lighting%20premium%20realistic%20website%20hero%20background%20no%20people&image_size=landscape_16_9", "headshot": "https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=professional%20portrait%20of%20a%20young%20South%20Asian%20digital%20marketer%20in%20a%20dark%20editorial%20studio%20with%20warm%20amber%20rim%20lighting%20realistic%20premium%20website%20headshot&image_size=portrait_4_3"}'::jsonb
+  ),
+  (
+    'profile',
+    '{"name": "Peerzada Abdul Hanan", "role": "Marketing Associate - Digital & Content", "email": "abhanan6262@gmail.com", "linkedin": "https://www.linkedin.com/in/peerzada-abdul-hanan-8189aa306", "location": "Bengaluru, Karnataka", "tagline": "Digital Marketer. Content Creator. Visual Storyteller."}'::jsonb
+  )
+on conflict (key) do nothing;
+

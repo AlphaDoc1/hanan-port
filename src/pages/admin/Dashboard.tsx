@@ -1,21 +1,22 @@
 import { motion } from 'framer-motion'
-import { LogOut, MailCheck, Plus } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { Crop, LogOut, MailCheck, Plus, Save, Settings } from 'lucide-react'
+import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 
+import ImageCropperModal from '@/components/ImageCropperModal'
 import { useAuth } from '@/hooks/useAuth'
 import { mockMessages, mockProjects } from '@/lib/mockData'
 import { normalizeProject } from '@/lib/projectData'
+import { profile as defaultProfile, siteAssets as defaultAssets } from '@/lib/siteContent'
 import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { formatCategory, formatDate } from '@/lib/utils'
 import { useUiStore } from '@/store/useUiStore'
 import type { Message, Project } from '@/types'
 
-type DashboardTab = 'projects' | 'messages'
+type DashboardTab = 'projects' | 'messages' | 'settings'
 
 const MESSAGES_PER_PAGE = 20
 
-// FIX 8 — custom dark-themed delete confirmation modal
 interface DeleteConfirmModalProps {
   projectTitle: string
   onCancel: () => void
@@ -62,14 +63,24 @@ export default function Dashboard() {
   const [tab, setTab] = useState<DashboardTab>('projects')
   const [projects, setProjects] = useState<Project[]>([])
   const [messages, setMessages] = useState<Message[]>([])
-  // FIX 8 — pending delete id (replaces window.confirm)
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null)
-  // FIX 21 — messages pagination
   const [messagePage, setMessagePage] = useState(1)
   const { signOut } = useAuth()
   const showToast = useUiStore((state) => state.showToast)
 
-  // FIX 17 — page title
+  // Site Settings State (Full CRUD for Site Assets & Profile)
+  const [heroUrl, setHeroUrl] = useState(defaultAssets.hero)
+  const [headshotUrl, setHeadshotUrl] = useState(defaultAssets.headshot)
+  const [profileName, setProfileName] = useState(defaultProfile.name)
+  const [profileRole, setProfileRole] = useState(defaultProfile.role)
+  const [profileEmail, setProfileEmail] = useState(defaultProfile.email)
+  const [profileLinkedin, setProfileLinkedin] = useState(defaultProfile.linkedin)
+  const [profileLocation, setProfileLocation] = useState(defaultProfile.location)
+  const [profileTagline, setProfileTagline] = useState(defaultProfile.tagline)
+  const [savingSettings, setSavingSettings] = useState(false)
+  const [cropFile, setCropFile] = useState<File | null>(null)
+  const [cropTarget, setCropTarget] = useState<'hero' | 'headshot' | null>(null)
+
   useEffect(() => {
     document.title = 'Dashboard — Admin'
   }, [])
@@ -79,7 +90,6 @@ export default function Dashboard() {
     [messages],
   )
 
-  // FIX 21 — paginated messages
   const totalMessagePages = Math.max(1, Math.ceil(messages.length / MESSAGES_PER_PAGE))
   const paginatedMessages = useMemo(() => {
     const start = (messagePage - 1) * MESSAGES_PER_PAGE
@@ -98,11 +108,15 @@ export default function Dashboard() {
       return
     }
 
-    const [{ data: projectData, error: projectsError }, { data: messageData, error: messagesError }] =
-      await Promise.all([
-        supabase.from('projects').select('*, client:clients(*)').order('display_order', { ascending: true }),
-        supabase.from('messages').select('*').order('created_at', { ascending: false }),
-      ])
+    const [
+      { data: projectData, error: projectsError },
+      { data: messageData, error: messagesError },
+      { data: settingsData },
+    ] = await Promise.all([
+      supabase.from('projects').select('*, client:clients(*)').order('display_order', { ascending: true }),
+      supabase.from('messages').select('*').order('created_at', { ascending: false }),
+      supabase.from('site_settings').select('*'),
+    ])
 
     if (projectsError || messagesError) {
       showToast(
@@ -114,6 +128,19 @@ export default function Dashboard() {
 
     setProjects((projectData ?? []).map((project) => normalizeProject({ ...project, project_media: [] })))
     setMessages(messageData ?? [])
+
+    if (settingsData) {
+      const assets = settingsData.find((s) => s.key === 'site_assets')?.value
+      const prof = settingsData.find((s) => s.key === 'profile')?.value
+      if (assets?.hero) setHeroUrl(assets.hero)
+      if (assets?.headshot) setHeadshotUrl(assets.headshot)
+      if (prof?.name) setProfileName(prof.name)
+      if (prof?.role) setProfileRole(prof.role)
+      if (prof?.email) setProfileEmail(prof.email)
+      if (prof?.linkedin) setProfileLinkedin(prof.linkedin)
+      if (prof?.location) setProfileLocation(prof.location)
+      if (prof?.tagline) setProfileTagline(prof.tagline)
+    }
   }
 
   useEffect(() => {
@@ -140,7 +167,6 @@ export default function Dashboard() {
     )
   }
 
-  // FIX 8 — delete called after modal confirm (no window.confirm)
   const confirmDelete = async () => {
     if (!pendingDeleteId) return
 
@@ -187,14 +213,68 @@ export default function Dashboard() {
     )
   }
 
+  const saveSiteSettings = async (e: FormEvent) => {
+    e.preventDefault()
+    setSavingSettings(true)
+
+    if (!supabase) {
+      showToast('Supabase Required', 'Settings saved locally in session.')
+      setSavingSettings(false)
+      return
+    }
+
+    const { error: assetsErr } = await supabase.from('site_settings').upsert({
+      key: 'site_assets',
+      value: { hero: heroUrl, headshot: headshotUrl },
+    })
+
+    const { error: profileErr } = await supabase.from('site_settings').upsert({
+      key: 'profile',
+      value: {
+        name: profileName,
+        role: profileRole,
+        email: profileEmail,
+        linkedin: profileLinkedin,
+        location: profileLocation,
+        tagline: profileTagline,
+      },
+    })
+
+    setSavingSettings(false)
+    if (assetsErr || profileErr) {
+      showToast('Save Failed', assetsErr?.message ?? profileErr?.message)
+      return
+    }
+
+    showToast('Settings Saved!', 'Hero background, headshot, and profile updated successfully.')
+  }
+
   return (
     <>
-      {/* FIX 8 — custom delete confirmation modal */}
       {pendingDeleteProject ? (
         <DeleteConfirmModal
           projectTitle={pendingDeleteProject.title}
           onCancel={() => setPendingDeleteId(null)}
           onConfirm={() => void confirmDelete()}
+        />
+      ) : null}
+
+      {cropFile ? (
+        <ImageCropperModal
+          imageFile={cropFile}
+          aspectRatioPreset={cropTarget === 'hero' ? '16:9' : '4:3'}
+          onClose={() => {
+            setCropFile(null)
+            setCropTarget(null)
+          }}
+          onCropCompleted={(croppedUrl) => {
+            if (cropTarget === 'hero') {
+              setHeroUrl(croppedUrl)
+            } else if (cropTarget === 'headshot') {
+              setHeadshotUrl(croppedUrl)
+            }
+            showToast('Image Cropped!', 'Click "Save Site Settings" below to apply live.')
+          }}
         />
       ) : null}
 
@@ -232,7 +312,7 @@ export default function Dashboard() {
           ) : null}
 
           {/* Tabs */}
-          <div className="mt-10 flex gap-3">
+          <div className="mt-10 flex flex-wrap gap-3">
             <button
               type="button"
               onClick={() => setTab('projects')}
@@ -255,6 +335,18 @@ export default function Dashboard() {
             >
               Messages {unreadCount ? `(${unreadCount})` : ''}
             </button>
+            <button
+              type="button"
+              onClick={() => setTab('settings')}
+              className={`inline-flex items-center gap-2 rounded-full px-5 py-3 text-sm uppercase tracking-[0.28em] transition ${
+                tab === 'settings'
+                  ? 'bg-[color:var(--accent)] text-black'
+                  : 'bg-[color:var(--surface)] text-[color:var(--muted)] hover:text-[color:var(--text)]'
+              }`}
+            >
+              <Settings className="h-4 w-4" />
+              Site Settings &amp; Images
+            </button>
           </div>
         </motion.section>
 
@@ -262,7 +354,6 @@ export default function Dashboard() {
         {tab === 'projects' ? (
           <>
             {projects.length === 0 ? (
-              // FIX 7 — empty state for projects table
               <div className="mt-10 flex flex-col items-center justify-center rounded-[2rem] border border-[color:var(--border)] bg-[color:var(--surface)] py-24 text-center">
                 <p className="text-4xl">🗂️</p>
                 <p className="mt-4 font-display text-2xl text-[color:var(--text)]">No projects yet.</p>
@@ -276,7 +367,6 @@ export default function Dashboard() {
               </div>
             ) : (
               <>
-                {/* FIX 12 — Desktop table (hidden below md) */}
                 <div className="mt-10 hidden overflow-hidden rounded-[2rem] border border-[color:var(--border)] bg-[color:var(--surface)] md:block">
                   <div className="overflow-x-auto">
                     <table className="min-w-full text-left">
@@ -334,7 +424,6 @@ export default function Dashboard() {
                                 >
                                   Edit
                                 </Link>
-                                {/* FIX 8 — open modal instead of window.confirm */}
                                 <button
                                   type="button"
                                   onClick={() => setPendingDeleteId(project.id)}
@@ -351,7 +440,6 @@ export default function Dashboard() {
                   </div>
                 </div>
 
-                {/* FIX 12 — Mobile card list (visible below md) */}
                 <div className="mt-10 space-y-4 md:hidden">
                   {projects.map((project) => (
                     <div
@@ -414,7 +502,7 @@ export default function Dashboard() {
               </>
             )}
           </>
-        ) : (
+        ) : tab === 'messages' ? (
           // ── MESSAGES TAB ──
           <>
             <div className="mt-10 space-y-4">
@@ -460,7 +548,6 @@ export default function Dashboard() {
               )}
             </div>
 
-            {/* FIX 21 — messages pagination */}
             {messages.length > MESSAGES_PER_PAGE && (
               <div className="mt-8 flex items-center justify-center gap-4">
                 <button
@@ -485,6 +572,181 @@ export default function Dashboard() {
               </div>
             )}
           </>
+        ) : (
+          // ── SITE SETTINGS & IMAGES TAB ──
+          <form onSubmit={saveSiteSettings} className="mt-10 space-y-8">
+            <div className="rounded-[2rem] border border-[color:var(--border)] bg-[color:var(--surface)] p-8">
+              <h2 className="font-display text-2xl text-[color:var(--text)]">Site Images &amp; Backgrounds</h2>
+              <p className="mt-1 text-sm text-[color:var(--muted)]">
+                Update the hero background image URL and your portrait image URL.
+              </p>
+
+              <div className="mt-6 space-y-6">
+                <div>
+                  <label htmlFor="settings-hero" className="mb-2 block text-xs uppercase tracking-[0.28em] text-[color:var(--muted)]">
+                    Hero Background Image
+                  </label>
+                  <div className="flex flex-col gap-3 sm:flex-row">
+                    <input
+                      id="settings-hero"
+                      value={heroUrl}
+                      onChange={(e) => setHeroUrl(e.target.value)}
+                      placeholder="Paste URL or upload image below..."
+                      className="flex-1 rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] px-4 py-3.5 text-sm text-[color:var(--text)] outline-none transition focus:border-[color:var(--accent)]"
+                    />
+                    <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-2xl border border-amber-500/50 bg-amber-500/10 px-5 py-3 text-xs uppercase tracking-[0.2em] text-[color:var(--accent)] transition hover:bg-amber-500/20">
+                      <Crop className="h-4 w-4" /> Upload &amp; Crop
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0]
+                          if (file) {
+                            setCropTarget('hero')
+                            setCropFile(file)
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {heroUrl ? (
+                    <div className="relative mt-3 h-36 w-full max-w-md overflow-hidden rounded-2xl border border-white/10">
+                      <img src={heroUrl} alt="Hero preview" className="h-full w-full object-cover" />
+                      <div className="absolute bottom-2 left-2 rounded-full bg-black/70 px-3 py-1 text-[10px] uppercase tracking-[0.2em] text-white backdrop-blur">
+                        Hero Preview (16:9)
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div>
+                  <label htmlFor="settings-headshot" className="mb-2 block text-xs uppercase tracking-[0.28em] text-[color:var(--muted)]">
+                    Headshot Portrait Image
+                  </label>
+                  <div className="flex flex-col gap-3 sm:flex-row">
+                    <input
+                      id="settings-headshot"
+                      value={headshotUrl}
+                      onChange={(e) => setHeadshotUrl(e.target.value)}
+                      placeholder="Paste URL or upload image below..."
+                      className="flex-1 rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] px-4 py-3.5 text-sm text-[color:var(--text)] outline-none transition focus:border-[color:var(--accent)]"
+                    />
+                    <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-2xl border border-amber-500/50 bg-amber-500/10 px-5 py-3 text-xs uppercase tracking-[0.2em] text-[color:var(--accent)] transition hover:bg-amber-500/20">
+                      <Crop className="h-4 w-4" /> Upload &amp; Crop
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0]
+                          if (file) {
+                            setCropTarget('headshot')
+                            setCropFile(file)
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
+                  {headshotUrl ? (
+                    <div className="relative mt-3 h-36 w-28 overflow-hidden rounded-2xl border border-white/10">
+                      <img src={headshotUrl} alt="Headshot preview" className="h-full w-full object-cover" />
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-[2rem] border border-[color:var(--border)] bg-[color:var(--surface)] p-8">
+              <h2 className="font-display text-2xl text-[color:var(--text)]">Profile Details</h2>
+              <p className="mt-1 text-sm text-[color:var(--muted)]">
+                Update your contact details, tagline, and role shown on the portfolio.
+              </p>
+
+              <div className="mt-6 grid gap-6 md:grid-cols-2">
+                <div>
+                  <label htmlFor="prof-name" className="mb-2 block text-xs uppercase tracking-[0.28em] text-[color:var(--muted)]">
+                    Full Name
+                  </label>
+                  <input
+                    id="prof-name"
+                    value={profileName}
+                    onChange={(e) => setProfileName(e.target.value)}
+                    className="w-full rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] px-4 py-3.5 text-sm text-[color:var(--text)] outline-none transition focus:border-[color:var(--accent)]"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="prof-role" className="mb-2 block text-xs uppercase tracking-[0.28em] text-[color:var(--muted)]">
+                    Role Title
+                  </label>
+                  <input
+                    id="prof-role"
+                    value={profileRole}
+                    onChange={(e) => setProfileRole(e.target.value)}
+                    className="w-full rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] px-4 py-3.5 text-sm text-[color:var(--text)] outline-none transition focus:border-[color:var(--accent)]"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="prof-email" className="mb-2 block text-xs uppercase tracking-[0.28em] text-[color:var(--muted)]">
+                    Email
+                  </label>
+                  <input
+                    id="prof-email"
+                    value={profileEmail}
+                    onChange={(e) => setProfileEmail(e.target.value)}
+                    className="w-full rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] px-4 py-3.5 text-sm text-[color:var(--text)] outline-none transition focus:border-[color:var(--accent)]"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="prof-linkedin" className="mb-2 block text-xs uppercase tracking-[0.28em] text-[color:var(--muted)]">
+                    LinkedIn URL
+                  </label>
+                  <input
+                    id="prof-linkedin"
+                    value={profileLinkedin}
+                    onChange={(e) => setProfileLinkedin(e.target.value)}
+                    className="w-full rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] px-4 py-3.5 text-sm text-[color:var(--text)] outline-none transition focus:border-[color:var(--accent)]"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="prof-location" className="mb-2 block text-xs uppercase tracking-[0.28em] text-[color:var(--muted)]">
+                    Location
+                  </label>
+                  <input
+                    id="prof-location"
+                    value={profileLocation}
+                    onChange={(e) => setProfileLocation(e.target.value)}
+                    className="w-full rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] px-4 py-3.5 text-sm text-[color:var(--text)] outline-none transition focus:border-[color:var(--accent)]"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="prof-tagline" className="mb-2 block text-xs uppercase tracking-[0.28em] text-[color:var(--muted)]">
+                    Tagline
+                  </label>
+                  <input
+                    id="prof-tagline"
+                    value={profileTagline}
+                    onChange={(e) => setProfileTagline(e.target.value)}
+                    className="w-full rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] px-4 py-3.5 text-sm text-[color:var(--text)] outline-none transition focus:border-[color:var(--accent)]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingSettings}
+              className="inline-flex items-center gap-2 rounded-full bg-[color:var(--accent)] px-8 py-4 text-sm uppercase tracking-[0.28em] text-black transition hover:opacity-90 disabled:opacity-60"
+            >
+              <Save className="h-4 w-4" />
+              {savingSettings ? 'Saving...' : 'Save Site Settings'}
+            </button>
+          </form>
         )}
       </div>
     </>
