@@ -26,6 +26,34 @@ function ScrollToTop() {
   return null
 }
 
+function PageCurtainTransition({ children }: { children: React.ReactNode }) {
+  const location = useLocation()
+
+  return (
+    <AnimatePresence mode="wait">
+      <div key={location.pathname} className="relative w-full">
+        {/* Curtain Wipe Overlay */}
+        <motion.div
+          className="fixed inset-0 z-[90] pointer-events-none bg-[#111111] border-r-2 border-[#F5A623]"
+          initial={{ scaleX: 1, transformOrigin: 'left' }}
+          animate={{ scaleX: 0, transformOrigin: 'right' }}
+          exit={{ scaleX: 1, transformOrigin: 'left' }}
+          transition={{ duration: 0.5, ease: [0.76, 0, 0.24, 1] }}
+        />
+
+        <motion.main
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.3, delay: 0.2 }}
+        >
+          {children}
+        </motion.main>
+      </div>
+    </AnimatePresence>
+  )
+}
+
 function AppShell() {
   const location = useLocation()
 
@@ -34,48 +62,40 @@ function AppShell() {
       <ScrollToTop />
       <CustomCursor />
       <Navbar />
-      <AnimatePresence mode="wait">
-        <motion.main
-          key={location.pathname}
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -16 }}
-          transition={{ duration: 0.35, ease: 'easeOut' }}
-        >
-          <Routes location={location}>
-            <Route path="/" element={<Home />} />
-            <Route path="/work" element={<Work />} />
-            <Route path="/work/:slug" element={<CaseStudy />} />
-            <Route path="/about" element={<About />} />
-            <Route path="/contact" element={<Contact />} />
-            <Route path="/admin" element={<Login />} />
-            <Route
-              path="/admin/dashboard"
-              element={
-                <ProtectedRoute>
-                  <Dashboard />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/admin/projects/new"
-              element={
-                <ProtectedRoute>
-                  <ProjectForm />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/admin/projects/:id"
-              element={
-                <ProtectedRoute>
-                  <ProjectForm />
-                </ProtectedRoute>
-              }
-            />
-          </Routes>
-        </motion.main>
-      </AnimatePresence>
+      <PageCurtainTransition>
+        <Routes location={location}>
+          <Route path="/" element={<Home />} />
+          <Route path="/work" element={<Work />} />
+          <Route path="/work/:slug" element={<CaseStudy />} />
+          <Route path="/about" element={<About />} />
+          <Route path="/contact" element={<Contact />} />
+          <Route path="/admin" element={<Login />} />
+          <Route
+            path="/admin/dashboard"
+            element={
+              <ProtectedRoute>
+                <Dashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/projects/new"
+            element={
+              <ProtectedRoute>
+                <ProjectForm />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/projects/:id"
+            element={
+              <ProtectedRoute>
+                <ProjectForm />
+              </ProtectedRoute>
+            }
+          />
+        </Routes>
+      </PageCurtainTransition>
       <Footer />
       <Toast />
     </div>

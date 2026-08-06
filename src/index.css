@@ -27,6 +27,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
+  overflow-x: hidden;
 }
 
 @media (pointer: fine) {
@@ -69,7 +70,7 @@ a {
   }
 }
 
-/* FIX 19 — Masonry gutter classes for react-masonry-css */
+/* Masonry gutter classes */
 .masonry-grid {
   display: flex;
   margin-left: -16px;
@@ -79,4 +80,66 @@ a {
 .masonry-column {
   padding-left: 16px;
   background-clip: padding-box;
+}
+
+/* Marquee Mask Gradient */
+.marquee-mask {
+  -webkit-mask-image: linear-gradient(to right, transparent, black 10%, black 90%, transparent);
+  mask-image: linear-gradient(to right, transparent, black 10%, black 90%, transparent);
+}
+
+/* Shimmer Button Keyframes */
+@keyframes shimmer-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.animate-shimmer {
+  animation: shimmer-sweep 2.5s infinite;
+}
+
+/* Curtain Wipe Keyframes */
+@keyframes curtain-in {
+  0% {
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  100% {
+    transform: scaleX(1);
+    transform-origin: left;
+  }
+}
+
+@keyframes curtain-out {
+  0% {
+    transform: scaleX(1);
+    transform-origin: right;
+  }
+  100% {
+    transform: scaleX(0);
+    transform-origin: right;
+  }
+}
+
+/* Custom Cursor Styles */
+.custom-cursor-ring {
+  box-shadow: 0 0 15px rgba(245, 166, 35, 0.3);
+}
+
+@keyframes rotateCursorText {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes amberpulse {
+  0%, 100% { opacity: 0.05; }
+  50%       { opacity: 0.12; }
 }
